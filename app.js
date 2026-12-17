@@ -198,7 +198,7 @@ const Workout = {
   async open(workoutId, resumeSession) {
     setNav(null);
     app.innerHTML = '<main style="padding-top:24px"><p class="muted">Loading workout\u2026</p></main>';
-    const { data: w } = await sb.from('workouts').select('*, workout_items(*, exercises(video_url,cues))').eq('id', workoutId).single();
+    const { data: w } = await sb.from('workouts').select('*, workout_items(*, exercises(video_url,cues,image_url,image_url_2,instructions))').eq('id', workoutId).single();
     if (!w) { toast('Couldn\u2019t load that workout. Check your signal.'); return Client.home(); }
     this.workout = w; this.items = (w.workout_items || []).sort((a, b) => a.position - b.position);
     const st = this.loadState();
@@ -243,9 +243,11 @@ const Workout = {
         <button class="tick" aria-label="Set done" ${this.session ? '' : 'disabled'}>\u2713</button></div>
         ${P ? `<div class="prev" style="display:grid;grid-template-columns:34px 1fr 1fr 56px;gap:8px"><span></span><span style="grid-column:2/4">Last time: ${P.weight ?? '\u2013'} kg \u00d7 ${P.reps ?? '\u2013'}</span></div>` : ''}`);
     }
+    const ex = it.exercises || {};
     return `<div class="ex"><div class="row between"><h3>${it.superset ? `<span class="pill copper">${esc(it.superset)}</span> ` : ''}${esc(it.exercise_name)}</h3>${vid ? `<a href="${esc(vid)}" target="_blank" rel="noopener" class="pill">\u25b6 Demo</a>` : ''}</div>
       <div class="exmeta">${it.sets} \u00d7 ${esc(it.reps)}${it.tempo ? ' \u00b7 tempo ' + esc(it.tempo) : ''}${it.rest_sec ? ' \u00b7 rest ' + fmtTime(it.rest_sec) : ''}</div>
-      ${it.notes || it.exercises?.cues ? `<p class="muted" style="margin:-4px 0 10px">${esc(it.notes || it.exercises.cues)}</p>` : ''}
+      ${it.notes || ex.cues ? `<p class="muted" style="margin:-4px 0 10px">${esc(it.notes || ex.cues)}</p>` : ''}
+      ${ex.image_url || ex.instructions ? `<details class="howto"><summary>How to do it</summary>${ex.image_url ? `<img class="exphoto" src="${esc(ex.image_url)}" data-a="${esc(ex.image_url)}" data-b="${esc(ex.image_url_2 || ex.image_url)}" alt="${esc(it.exercise_name)}" loading="lazy" onclick="this.src=this.src===this.dataset.a?this.dataset.b:this.dataset.a"><p class="muted" style="font-size:.75rem;margin:4px 0 8px">Tap the photo to see start and finish</p>` : ''}${ex.instructions ? `<ol class="steps">${ex.instructions.split('\n').map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}</details>` : ''}
       <div class="sethead"><span>Set</span><span>kg</span><span>Reps</span><span></span></div>${rows.join('')}</div>`;
   },
   async start() {
@@ -409,7 +411,7 @@ const Coach = {
     coachNav('users');
     const [{ data: w }, { data: lib }] = await Promise.all([
       sb.from('workouts').select('*, workout_items(*)').eq('id', wid).single(),
-      sb.from('exercises').select('id,name').order('name')
+      sb.from('exercises').select('id,name').order('name').limit(2000)
     ]);
     const items = (w.workout_items || []).sort((a, b) => a.position - b.position);
     const itemForm = (it = {}) => `<div class="item-edit" data-item="${it.id || ''}">
@@ -468,15 +470,42 @@ const Coach = {
   async library() {
     coachNav('lib');
     app.innerHTML = header() + `<main><p class="sub">Exercise library</p><h1>Exercises</h1>
-      <form id="ex" class="card"><label style="margin-top:0">Name</label><input name="n" required><label>Demo video link (YouTube unlisted is fine)</label><input name="v" type="url" placeholder="https://"><label>Coaching cues</label><input name="c" placeholder="Brace, hips back, chest proud"><button type="submit" style="margin-top:12px">Add exercise</button></form>
-      <div id="lb"><p class="muted">Loading\u2026</p></div></main>`;
+      <input id="q" type="search" placeholder="Search: deadlift, glutes, kettlebell\u2026" autocomplete="off">
+      <div class="row" style="margin:8px 0 12px"><select id="fe"><option value="">Any equipment</option></select><select id="fm"><option value="">Any muscle</option></select></div>
+      <label style="display:flex;gap:8px;align-items:center;margin:0 0 12px"><input type="checkbox" id="mine" style="width:auto;min-height:0"> Only ones with my video</label>
+      <div id="lb"><p class="muted">Loading 887 exercises\u2026</p></div>
+      <details class="card"><summary style="font-weight:700;cursor:pointer">Add your own exercise</summary>
+      <form id="ex"><label>Name</label><input name="n" required><label>Demo video link (YouTube unlisted is fine)</label><input name="v" type="url" placeholder="https://"><label>Coaching cues</label><input name="c" placeholder="Brace, hips back, chest proud"><button type="submit" style="margin-top:12px">Add exercise</button></form></details></main>`;
     $('#ex').onsubmit = async e => {
       e.preventDefault();
       const { error } = await sb.from('exercises').insert({ name: e.target.n.value.trim(), video_url: e.target.v.value || null, cues: e.target.c.value || null });
       if (error) return toast(error.message); toast('Added'); Coach.library();
     };
-    const { data } = await sb.from('exercises').select('*').order('name');
-    $('#lb').innerHTML = (data || []).map(x => `<div class="card row between"><div><b>${esc(x.name)}</b>${x.cues ? `<br><span class="muted">${esc(x.cues)}</span>` : ''}</div>${x.video_url ? `<a class="pill" href="${esc(x.video_url)}" target="_blank" rel="noopener">\u25b6 Demo</a>` : '<span class="pill copper">No video</span>'}</div>`).join('') || '<p class="muted">No exercises yet.</p>';
+    const { data } = await sb.from('exercises').select('id,name,video_url,cues,image_url,instructions,primary_muscles,equipment,level').order('name').limit(2000);
+    const all = data || [];
+    const uniq = a => [...new Set(a.filter(Boolean))].sort();
+    $('#fe').innerHTML += uniq(all.map(x => x.equipment)).map(v => `<option>${esc(v)}</option>`).join('');
+    $('#fm').innerHTML += uniq(all.flatMap(x => x.primary_muscles || [])).map(v => `<option>${esc(v)}</option>`).join('');
+    const draw = () => {
+      const q = $('#q').value.trim().toLowerCase(), fe = $('#fe').value, fm = $('#fm').value, mine = $('#mine').checked;
+      const words = q.split(/\s+/).filter(Boolean);
+      const hits = all.filter(x => (!fe || x.equipment === fe) && (!fm || (x.primary_muscles || []).includes(fm)) && (!mine || x.video_url)
+        && words.every(w => (x.name + ' ' + (x.primary_muscles || []).join(' ') + ' ' + (x.equipment || '')).toLowerCase().includes(w)));
+      $('#lb').innerHTML = `<p class="muted" style="margin-top:0">${hits.length} exercise${hits.length === 1 ? '' : 's'}${hits.length > 40 ? ' \u00b7 showing the first 40, search to narrow it down' : ''}</p>` + hits.slice(0, 40).map(x => `<div class="card tap" data-x="${x.id}">
+        <div class="libitem">${x.image_url ? `<img src="${esc(x.image_url)}" alt="" loading="lazy">` : ''}<div class="grow"><b>${esc(x.name)}</b><br><span class="muted" style="font-size:.8rem">${esc([(x.primary_muscles || []).join(', '), x.equipment, x.level].filter(Boolean).join(' \u00b7 '))}</span></div>${x.video_url ? '<span class="pill">\u25b6 Your video</span>' : ''}</div>
+        <div class="edit hidden" style="margin-top:10px"><label>Your demo video link</label><input data-v value="${esc(x.video_url || '')}" placeholder="https://youtu.be/\u2026"><label>Your coaching cues</label><input data-c value="${esc(x.cues || '')}" placeholder="Brace, hips back, chest proud"><button class="small teal" data-s style="margin-top:8px">Save</button></div></div>`).join('');
+      app.querySelectorAll('[data-x]').forEach(card => {
+        card.querySelector('.libitem').onclick = () => card.querySelector('.edit').classList.toggle('hidden');
+        card.querySelector('[data-s]').onclick = async () => {
+          const video_url = card.querySelector('[data-v]').value.trim() || null, cues = card.querySelector('[data-c]').value.trim() || null;
+          const { error } = await sb.from('exercises').update({ video_url, cues }).eq('id', card.dataset.x);
+          if (error) return toast(error.message);
+          const x = all.find(y => y.id === card.dataset.x); x.video_url = video_url; x.cues = cues; toast('Saved'); draw();
+        };
+      });
+    };
+    let t; $('#q').oninput = () => { clearTimeout(t); t = setTimeout(draw, 150); };
+    $('#fe').onchange = draw; $('#fm').onchange = draw; $('#mine').onchange = draw; draw();
   }
 };
 
