@@ -9,6 +9,7 @@ const uuid = () => crypto.randomUUID();
 const fmtDate = d => new Date(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const fmtTime = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 let me = null; // profile
+const APP_URL = location.origin + location.pathname.replace(/index\.html$/, '');
 
 function toast(msg, ms = 2600) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
@@ -100,13 +101,13 @@ function setNav(items, active) {
   nav.innerHTML = items.map(([k, label, fn]) => `<button class="${k === active ? 'on' : ''}" data-k="${k}">${icons[k]}${label}</button>`).join('');
   nav.querySelectorAll('button').forEach((b, i) => b.onclick = () => items[i][2]());
 }
-const header = (right = '') => `<header class="top"><img src="/assets/sharper-training-logo-horizontal-dark.svg" alt="Sharper Training">${right}</header>`;
+const header = (right = '') => `<header class="top"><img src="assets/sharper-training-logo-horizontal-dark.svg" alt="Sharper Training">${right}</header>`;
 
 /* ---------- Auth ---------- */
 function renderLogin(mode = 'in') {
   setNav(null);
   app.innerHTML = `<div class="login">
-    <img src="/assets/sharper-training-logo-stacked-dark.svg" alt="Sharper Training">
+    <img src="assets/sharper-training-logo-stacked-dark.svg" alt="Sharper Training">
     <h2 style="text-align:center">${mode === 'in' ? 'Sign in' : 'Create your login'}</h2>
     <p class="muted" style="text-align:center;margin-top:0">${mode === 'in' ? 'Stronger body. Quieter head.' : 'Use the email Greg invited. Pick a password you\u2019ll remember.'}</p>
     <form id="f">
@@ -312,7 +313,7 @@ const Workout = {
     const done = Object.values(this.logs).filter(l => l.done).length;
     this.clearState(); this.session = null; keepAwake(false); Rest.stop();
     setNav(null);
-    app.innerHTML = `<main style="padding-top:40px;text-align:center"><img src="/assets/sharper-training-mark-dark.svg" alt="" style="width:96px"><p class="sub" style="margin-top:16px">Workout done</p><h1>Nice work, ${esc((me.full_name || 'mate').split(' ')[0])}</h1>
+    app.innerHTML = `<main style="padding-top:40px;text-align:center"><img src="assets/sharper-training-mark-dark.svg" alt="" style="width:96px"><p class="sub" style="margin-top:16px">Workout done</p><h1>Nice work, ${esc((me.full_name || 'mate').split(' ')[0])}</h1>
       <p class="muted">${done} sets logged. Greg's been sent your results.</p>
       ${pbs.length ? `<div class="card" style="text-align:left"><p class="sub" style="color:var(--copper)">New personal bests</p>${pbs.map(p => `<p style="margin:6px 0;font-weight:600">${esc(p)}</p>`).join('')}</div>` : ''}
       <button onclick="Client.home()" style="margin-top:16px">Back to training</button></main>`;
@@ -387,7 +388,7 @@ const Coach = {
       e.preventDefault();
       const { error } = await sb.from('invites').upsert({ email: e.target.e.value.trim().toLowerCase(), full_name: e.target.n.value.trim() });
       if (error) return toast(error.message);
-      toast('Added. Send them: ' + location.origin); Coach.home();
+      toast('Added. Send them: ' + APP_URL); Coach.home();
     };
     const since = new Date(Date.now() - 7 * 864e5).toISOString();
     const [{ data: cl }, { data: inv }, { data: ss }, { data: ci }, { data: unrepS }, { data: unrepC }, { data: progs }] = await Promise.all([
@@ -410,7 +411,7 @@ const Coach = {
       if (old && !(ci || []).some(x => x.client_id === c.id)) todo.push({ icon: 'Nudge', text: `<b>${esc(c.full_name || c.email)}</b> hasn't checked in this week`, sub: 'Give them a nudge on WhatsApp', go: () => Coach.client(c.id) });
       if (!(progs || []).some(p => p.client_id === c.id)) todo.push({ icon: 'Plan', text: `<b>${esc(c.full_name || c.email)}</b> needs a programme`, sub: 'Give them one in two taps', go: () => Coach.client(c.id) });
     });
-    pending.forEach(i => todo.push({ icon: 'Invite', text: `<b>${esc(i.full_name || i.email)}</b> hasn't set up their login yet`, sub: 'Send them the link: ' + location.host, go: null }));
+    pending.forEach(i => todo.push({ icon: 'Invite', text: `<b>${esc(i.full_name || i.email)}</b> hasn't set up their login yet`, sub: 'Send them the link: ' + APP_URL, go: null }));
     $('#todo').innerHTML = todo.length ? todo.map((t, i) => `<div class="card todo ${t.go ? 'tap' : ''}" data-t="${i}"><span class="pill copper ti">${t.icon}</span><div class="grow">${t.text}<br><span class="muted" style="font-size:.8rem">${esc(t.sub)}</span></div>${t.go ? '<span class="muted">\u203a</span>' : ''}</div>`).join('')
       : `<div class="card"><h3>All clear, mate</h3><p class="muted" style="margin:0">Nobody's waiting on you. Good time to film a demo or two.</p></div>`;
     $('#todo').querySelectorAll('[data-t]').forEach(el => { const t = todo[+el.dataset.t]; if (t.go) el.onclick = t.go; });
@@ -616,6 +617,6 @@ const Coach = {
 
 /* ---------- Start ---------- */
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') renderLogin(); });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 showOffline();
 boot();
