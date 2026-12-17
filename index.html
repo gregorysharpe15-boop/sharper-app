@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sharper Training</title>
+<meta name="theme-color" content="#13222C">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sharper">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="/assets/sharper-training-mark-dark.svg">
+<link rel="apple-touch-icon" href="/assets/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --navy:#13222C; --ink:#111111;
+  --teal:#6FA3B3; --copper:#CD9A63;      /* on-dark tints, per brand sheet */
+  --teal-base:#4B7D8C; --copper-base:#B58251;
+  --surface:#1B2F3B; --surface2:#233a48; --line:#2c4555;
+  --text:#FFFFFF; --muted:#9fb4bf; --good:#6FA3B3; --bad:#e08a7a;
+  --r:12px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--navy);color:var(--text);font-family:Montserrat,system-ui,sans-serif;font-size:16px;line-height:1.45}
+body{padding:env(safe-area-inset-top) 0 calc(76px + env(safe-area-inset-bottom))}
+body.noNav{padding-bottom:env(safe-area-inset-bottom)}
+h1,h2,h3{font-weight:700;margin:0 0 .5em;letter-spacing:.01em}
+h1{font-size:1.5rem} h2{font-size:1.2rem} h3{font-size:1rem}
+.sub{font-weight:500;letter-spacing:.35em;text-transform:uppercase;font-size:.7rem;color:var(--teal)}
+.muted{color:var(--muted);font-size:.9rem}
+a{color:var(--teal)}
+header.top{display:flex;align-items:center;justify-content:space-between;padding:12px 16px}
+header.top img{height:40px}
+main{padding:0 16px 24px;max-width:720px;margin:0 auto}
+.card{background:var(--surface);border-radius:var(--r);padding:16px;margin:0 0 12px}
+.card.tap{cursor:pointer}
+.row{display:flex;gap:8px;align-items:center}
+.between{justify-content:space-between}
+.grow{flex:1}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:var(--r);padding:14px 18px;min-height:48px;cursor:pointer;background:var(--copper);color:var(--navy);width:100%}
+button.ghost{background:transparent;color:var(--teal);border:1px solid var(--line)}
+button.teal{background:var(--teal);color:var(--navy)}
+button.small{padding:8px 12px;min-height:36px;width:auto;font-size:.85rem}
+button.link{background:none;color:var(--teal);padding:4px;min-height:0;width:auto;font-weight:500}
+button:disabled{opacity:.5}
+input,textarea,select{font:inherit;color:var(--text);background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:12px;width:100%;min-height:48px}
+textarea{min-height:90px}
+label{display:block;font-size:.8rem;font-weight:600;color:var(--muted);margin:10px 0 4px}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--navy);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav.tabs button{background:none;color:var(--muted);border-radius:0;font-size:.72rem;font-weight:600;padding:10px 4px;min-height:60px}
+nav.tabs button.on{color:var(--copper)}
+nav.tabs svg{display:block;margin:0 auto 4px;width:22px;height:22px}
+.pill{display:inline-block;font-size:.72rem;font-weight:600;padding:3px 9px;border-radius:99px;background:var(--surface2);color:var(--teal)}
+.pill.copper{color:var(--copper)}
+/* logging */
+.ex{background:var(--surface);border-radius:var(--r);padding:14px;margin-bottom:12px}
+.ex h3{margin:0}
+.exmeta{color:var(--muted);font-size:.82rem;margin:2px 0 10px}
+.set{display:grid;grid-template-columns:34px 1fr 1fr 56px;gap:8px;align-items:center;margin-bottom:8px}
+.set .n{color:var(--muted);font-weight:700;text-align:center}
+.set input{text-align:center;font-size:1.15rem;font-weight:600;padding:8px;min-height:52px}
+.set .tick{width:56px;height:52px;min-height:52px;padding:0;border-radius:10px;background:var(--surface2);color:var(--muted);font-size:1.4rem}
+.set.done .tick{background:var(--teal);color:var(--navy)}
+.set.done input{border-color:var(--teal)}
+.sethead{display:grid;grid-template-columns:34px 1fr 1fr 56px;gap:8px;font-size:.7rem;color:var(--muted);text-align:center;font-weight:600;margin-bottom:4px}
+.prev{font-size:.72rem;color:var(--muted);text-align:center;grid-column:2 / 4;margin-top:-6px;margin-bottom:6px}
+/* timer overlay */
+#rest{position:fixed;inset:0;background:var(--navy);z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center}
+#rest.show{display:flex}
+.big{font-size:5.5rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+.big.warn{color:var(--copper)}
+.phase{font-weight:600;letter-spacing:.35em;text-transform:uppercase;color:var(--teal);margin-bottom:12px}
+.ring{width:240px;height:240px;margin:12px auto}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(90px + env(safe-area-inset-bottom));background:var(--surface2);border-left:4px solid var(--copper);padding:12px 14px;border-radius:10px;z-index:30;font-weight:500}
+.hidden{display:none!important}
+.feed .sets{font-size:.85rem;color:var(--muted);margin:6px 0}
+.offline{background:var(--copper);color:var(--navy);text-align:center;font-size:.8rem;font-weight:600;padding:4px}
+.scale{display:flex;gap:6px;flex-wrap:wrap}
+.scale button{width:44px;min-height:44px;padding:0;background:var(--surface2);color:var(--text)}
+.scale button.on{background:var(--teal);color:var(--navy)}
+.item-edit{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.grid3 input{min-height:44px;padding:8px}
+.login{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:24px;max-width:420px;margin:0 auto}
+.login img{width:220px;margin:0 auto 24px;display:block}
+</style>
+</head>
+<body class="noNav">
+<div id="offline" class="offline hidden">Offline: your sets are saved and will sync when you're back online</div>
+<div id="app"></div>
+<div id="rest" role="dialog" aria-label="Rest timer">
+  <div class="phase" id="restPhase">Rest</div>
+  <svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="none" stroke="#233a48" stroke-width="6"/><circle id="restArc" cx="50" cy="50" r="45" fill="none" stroke="#6FA3B3" stroke-width="6" stroke-linecap="round" transform="rotate(-90 50 50)" stroke-dasharray="282.7" stroke-dashoffset="0"/><text id="restNum" x="50" y="58" text-anchor="middle" fill="#fff" font-family="Montserrat" font-weight="700" font-size="26">0:00</text></svg>
+  <div class="muted" id="restNext"></div>
+  <div class="row" style="margin-top:24px;width:100%;max-width:360px">
+    <button class="ghost" onclick="Rest.add(-15)">−15s</button>
+    <button class="ghost" onclick="Rest.add(15)">+15s</button>
+  </div>
+  <button style="margin-top:12px;max-width:360px" onclick="Rest.stop()">Skip rest</button>
+</div>
+<nav class="tabs hidden" id="nav"></nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/config.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
