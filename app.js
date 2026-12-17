@@ -90,6 +90,7 @@ const icons = {
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 12l3 3 5-6"/></svg>',
   users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .7 3.2 2.6 3.5 5.5"/></svg>',
   feed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
+  prog: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
   lib: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h3v16H6zM11 4h3v16h-3zM16 5l3 .8-3.6 14.4-3-.8"/></svg>'
 };
 function setNav(items, active) {
@@ -144,6 +145,7 @@ async function signOut() { await sb.auth.signOut(); me = null; renderLogin(); }
 
 /* ================= CLIENT ================= */
 const clientNav = a => setNav([['home', 'Training', () => Client.home()], ['timer', 'Timer', () => Ivl.render()], ['check', 'Check-in', () => Client.checkin()]], a);
+const weekStart = () => { const d = new Date(); const day = (d.getDay() + 6) % 7; d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - day); return d; };
 const Client = {
   async home() {
     clientNav('home');
@@ -151,42 +153,62 @@ const Client = {
     app.innerHTML = header('<button class="link" onclick="signOut()">Sign out</button>') + `<main>
       <p class="sub">Your training</p><h1>Hi ${esc((me.full_name || '').split(' ')[0] || 'mate')}</h1>
       ${resume ? `<div class="card tap" id="resume"><span class="pill copper">In progress</span><h3 style="margin-top:8px">${esc(resume.title)}</h3><p class="muted" style="margin:0">Tap to carry on where you left off</p></div>` : ''}
-      <div id="list"><p class="muted">Loading\u2026</p></div><div id="replies"></div></main>`;
+      <div id="week"></div><div id="ciDue"></div><div id="list"><p class="muted">Loading\u2026</p></div><div id="replies"></div></main>`;
     if (resume) $('#resume').onclick = () => Workout.open(resume.workoutId, resume.sessionId);
-    const [{ data: ws }, { data: ss }] = await Promise.all([
-      sb.from('workouts').select('id,title,notes,workout_items(count)').eq('client_id', me.id).eq('archived', false).order('position'),
-      sb.from('sessions').select('id,workout_title,completed_at,coach_reply').eq('client_id', me.id).not('completed_at', 'is', null).order('completed_at', { ascending: false }).limit(5)
+    const ws0 = weekStart().toISOString(), weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
+    const [{ data: progs }, { data: ws }, { data: ss }, { data: wk }, { data: lastCi }] = await Promise.all([
+      sb.from('programs').select('id,title,notes').eq('client_id', me.id).eq('archived', false).order('created_at', { ascending: false }).limit(1),
+      sb.from('workouts').select('id,title,notes,program_id,workout_items(count)').eq('client_id', me.id).eq('archived', false).order('position'),
+      sb.from('sessions').select('id,workout_title,completed_at,coach_reply').eq('client_id', me.id).not('completed_at', 'is', null).order('completed_at', { ascending: false }).limit(5),
+      sb.from('sessions').select('id').eq('client_id', me.id).not('completed_at', 'is', null).gte('completed_at', ws0),
+      sb.from('checkins').select('created_at').eq('client_id', me.id).gte('created_at', weekAgo).limit(1)
     ]);
-    $('#list').innerHTML = ws && ws.length ? ws.map(w => `<div class="card tap" data-id="${w.id}"><div class="row between"><h3>${esc(w.title)}</h3><span class="pill">${w.workout_items?.[0]?.count || 0} exercises</span></div>${w.notes ? `<p class="muted" style="margin:6px 0 0">${esc(w.notes)}</p>` : ''}</div>`).join('')
-      : `<div class="card"><h3>Your programme is on its way</h3><p class="muted" style="margin:0">Greg will load your workouts here. You'll see them as soon as they're ready.</p></div>`;
+    const prog = progs && progs[0];
+    const done = (wk || []).length, target = Math.max(1, (ws || []).length);
+    $('#week').innerHTML = `<div class="card"><div class="row between"><div><p class="sub" style="margin:0">This week</p><h2 style="margin:4px 0 0">${done} session${done === 1 ? '' : 's'} done</h2></div><div class="dots">${Array.from({ length: Math.min(target, 7) }, (_, i) => `<span class="${i < done ? 'on' : ''}"></span>`).join('')}</div></div></div>`;
+    if (!lastCi || !lastCi.length) { $('#ciDue').innerHTML = `<div class="card tap" id="ciGo" style="border-left:4px solid var(--copper)"><h3>Your 2-minute check-in</h3><p class="muted" style="margin:0">Tell Greg how the week went. Eight quick taps.</p></div>`; $('#ciGo').onclick = () => Client.checkin(); }
+    $('#list').innerHTML = (prog ? `<p class="sub" style="margin-top:8px">Your programme</p><h2 style="margin-bottom:4px">${esc(prog.title)}</h2>${prog.notes ? `<p class="muted" style="margin-top:0">${esc(prog.notes)}</p>` : ''}` : '')
+      + (ws && ws.length ? ws.map(w => `<div class="card tap" data-id="${w.id}"><div class="row between"><h3>${esc(w.title)}</h3><span class="pill">${w.workout_items?.[0]?.count || 0} exercises</span></div>${w.notes ? `<p class="muted" style="margin:6px 0 0">${esc(w.notes)}</p>` : ''}</div>`).join('')
+      : `<div class="card"><h3>Your programme is on its way</h3><p class="muted" style="margin:0">Greg will load your workouts here. You'll see them as soon as they're ready.</p></div>`);
     $('#list').querySelectorAll('[data-id]').forEach(c => c.onclick = () => Workout.open(c.dataset.id));
     if (ss && ss.length) $('#replies').innerHTML = `<p class="sub" style="margin-top:20px">Recent sessions</p>` + ss.map(s => `<div class="card"><div class="row between"><h3>${esc(s.workout_title)}</h3><span class="muted">${fmtDate(s.completed_at)}</span></div>${s.coach_reply ? `<p style="margin:8px 0 0"><span class="pill copper">Greg</span> ${esc(s.coach_reply)}</p>` : '<p class="muted" style="margin:6px 0 0">Greg will reply soon</p>'}</div>`).join('');
   },
   async checkin() {
     clientNav('check');
-    const vals = { sleep: null, energy: null, stress: null };
-    const scale = k => `<div class="scale" data-k="${k}">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button type="button" data-n="${n}">${n}</button>`).join('')}</div>`;
-    app.innerHTML = header() + `<main><p class="sub">Weekly check-in</p><h1>How's the week been?</h1>
+    const vals = { sleep: null, energy: null, stress: null, mood: null, nutrition: null };
+    const { data: wk } = await sb.from('sessions').select('id').eq('client_id', me.id).not('completed_at', 'is', null).gte('completed_at', new Date(Date.now() - 7 * 864e5).toISOString());
+    const auto = (wk || []).length;
+    const scale = (k, lo, hi) => `<div class="scale5" data-k="${k}">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-n="${n * 2}">${n}</button>`).join('')}</div><div class="row between muted" style="font-size:.72rem;margin-top:2px"><span>${lo}</span><span>${hi}</span></div>`;
+    app.innerHTML = header() + `<main><p class="sub">Weekly check-in \u00b7 2 minutes</p><h1>How's the week been?</h1>
       <form id="ci" class="card">
-        <label>Bodyweight (kg, optional)</label><input name="w" type="number" step="0.1" inputmode="decimal">
-        <label>Sleep (1 = awful, 10 = brilliant)</label>${scale('sleep')}
-        <label>Energy</label>${scale('energy')}
-        <label>Stress (1 = calm, 10 = through the roof)</label>${scale('stress')}
-        <label>Anything Greg should know?</label><textarea name="note" placeholder="Wins, niggles, travel, how the sessions felt\u2026"></textarea>
-        <button type="submit" style="margin-top:14px">Send check-in</button>
+        <label style="margin-top:0">1. Sleep</label>${scale('sleep', 'Rubbish', 'Brilliant')}
+        <label>2. Energy</label>${scale('energy', 'Flat', 'Flying')}
+        <label>3. Stress</label>${scale('stress', 'Calm', 'Through the roof')}
+        <label>4. Mood</label>${scale('mood', 'Low', 'Great')}
+        <label>5. Eating to plan</label>${scale('nutrition', 'Off track', 'Spot on')}
+        <label>6. Sessions done this week</label><input name="s" type="number" inputmode="numeric" min="0" max="14" value="${auto}">
+        <label>7. One win from this week</label><input name="win" placeholder="e.g. Slept 7 hours three nights running">
+        <label>8. Anything Greg should know? <span style="font-weight:400">(optional)</span></label><textarea name="note" placeholder="Niggles, travel, a tough week at work\u2026"></textarea>
+        <label>Bodyweight in kg <span style="font-weight:400">(optional)</span></label><input name="w" type="number" step="0.1" inputmode="decimal">
+        <button type="submit" style="margin-top:14px">Send to Greg</button>
       </form><div id="past"></div></main>`;
-    app.querySelectorAll('.scale').forEach(s => s.querySelectorAll('button').forEach(b => b.onclick = () => {
+    app.querySelectorAll('.scale5').forEach(s => s.querySelectorAll('button').forEach(b => b.onclick = () => {
       s.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); vals[s.dataset.k] = +b.dataset.n;
     }));
     $('#ci').onsubmit = async e => {
       e.preventDefault();
-      await Q.upsert('checkins', { id: uuid(), client_id: me.id, weight_kg: e.target.w.value ? +e.target.w.value : null, ...vals, note: e.target.note.value || null });
+      if (Object.values(vals).some(v => v === null)) return toast('Tap a number for each of the first five, mate');
+      await Q.upsert('checkins', { id: uuid(), client_id: me.id, weight_kg: e.target.w.value ? +e.target.w.value : null, ...vals, sessions_done: +e.target.s.value || 0, win: e.target.win.value.trim() || null, note: e.target.note.value.trim() || null });
       toast('Check-in sent. Nice one.'); Client.home();
     };
     const { data } = await sb.from('checkins').select('*').eq('client_id', me.id).order('created_at', { ascending: false }).limit(4);
-    if (data && data.length) $('#past').innerHTML = '<p class="sub">Last check-ins</p>' + data.map(c => `<div class="card"><div class="row between"><b>${fmtDate(c.created_at)}</b><span class="muted">${c.weight_kg ? c.weight_kg + ' kg' : ''}</span></div><p class="muted" style="margin:4px 0">Sleep ${c.sleep ?? '\u2013'} \u00b7 Energy ${c.energy ?? '\u2013'} \u00b7 Stress ${c.stress ?? '\u2013'}</p>${c.coach_reply ? `<p style="margin:6px 0 0"><span class="pill copper">Greg</span> ${esc(c.coach_reply)}</p>` : ''}</div>`).join('');
+    if (data && data.length) $('#past').innerHTML = '<p class="sub">Last check-ins</p>' + data.map(c => `<div class="card"><div class="row between"><b>${fmtDate(c.created_at)}</b><span class="muted">${c.weight_kg ? c.weight_kg + ' kg' : ''}</span></div>${ciSummary(c)}${c.coach_reply ? `<p style="margin:6px 0 0"><span class="pill copper">Greg</span> ${esc(c.coach_reply)}</p>` : ''}</div>`).join('');
   }
 };
+const five = v => v == null ? '\u2013' : Math.round(v / 2);
+function ciSummary(c) {
+  return `<p class="muted" style="margin:4px 0">Sleep ${five(c.sleep)}/5 \u00b7 Energy ${five(c.energy)}/5 \u00b7 Stress ${five(c.stress)}/5${c.mood != null ? ` \u00b7 Mood ${five(c.mood)}/5` : ''}${c.nutrition != null ? ` \u00b7 Eating ${five(c.nutrition)}/5` : ''}${c.sessions_done != null ? ` \u00b7 ${c.sessions_done} sessions` : ''}</p>${c.win ? `<p style="margin:4px 0"><b>Win:</b> ${esc(c.win)}</p>` : ''}${c.note ? `<p style="margin:4px 0">${esc(c.note)}</p>` : ''}`;
+}
 
 /* ---------- Workout logging ---------- */
 const Workout = {
@@ -345,14 +367,16 @@ const Ivl = {
 };
 
 /* ================= COACH ================= */
-const coachNav = a => setNav([['users', 'Clients', () => Coach.home()], ['feed', 'Results', () => Coach.feed()], ['lib', 'Exercises', () => Coach.library()], ['timer', 'Timer', () => Ivl.render()]], a);
+const coachNav = a => setNav([['users', 'Today', () => Coach.home()], ['feed', 'Results', () => Coach.feed()], ['prog', 'Programmes', () => Coach.programs()], ['lib', 'Exercises', () => Coach.library()], ['timer', 'Timer', () => Ivl.render()]], a);
 const Coach = {
   async home() {
     coachNav('users');
     app.innerHTML = header('<button class="link" onclick="signOut()">Sign out</button>') + `<main>
-      <p class="sub">Coach</p><h1>Your clients</h1><div id="cl"><p class="muted">Loading\u2026</p></div>
-      <div class="card"><h3>Invite a client</h3><p class="muted" style="margin-top:0">Add their name and email, then send them the app link. They create their own login with that email.</p>
-      <form id="inv"><label>Name</label><input name="n" required><label>Email</label><input name="e" type="email" required><button type="submit" style="margin-top:12px">Add client</button></form></div>
+      <p class="sub">Coach</p><h1>Today</h1><div id="todo"><p class="muted">Checking who needs you\u2026</p></div>
+      <h2 style="margin-top:22px">Clients</h2><div id="cl"></div>
+      <details class="card" id="invBox"><summary style="font-weight:700;cursor:pointer">Invite a client</summary>
+      <p class="muted">Add their name and email, then send them the app link. They create their own login with that email.</p>
+      <form id="inv"><label>Name</label><input name="n" required><label>Email</label><input name="e" type="email" required><button type="submit" style="margin-top:12px">Add client</button></form></details>
       <div id="pend"></div></main>`;
     $('#inv').onsubmit = async e => {
       e.preventDefault();
@@ -361,61 +385,136 @@ const Coach = {
       toast('Added. Send them: ' + location.origin); Coach.home();
     };
     const since = new Date(Date.now() - 7 * 864e5).toISOString();
-    const [{ data: cl }, { data: inv }, { data: ss }, { data: ci }] = await Promise.all([
+    const [{ data: cl }, { data: inv }, { data: ss }, { data: ci }, { data: unrepS }, { data: unrepC }, { data: progs }] = await Promise.all([
       sb.from('profiles').select('*').eq('role', 'client').order('full_name'),
       sb.from('invites').select('*').order('created_at', { ascending: false }),
       sb.from('sessions').select('client_id,completed_at').gte('started_at', since),
-      sb.from('checkins').select('client_id,created_at').gte('created_at', since)
+      sb.from('checkins').select('client_id,created_at').gte('created_at', since),
+      sb.from('sessions').select('id,client_id,workout_title,completed_at').not('completed_at', 'is', null).is('coach_reply', null).order('completed_at', { ascending: false }).limit(20),
+      sb.from('checkins').select('id,client_id,created_at').is('coach_reply', null).order('created_at', { ascending: false }).limit(20),
+      sb.from('programs').select('client_id,title').not('client_id', 'is', null).eq('archived', false)
     ]);
+    const name = id => { const c = (cl || []).find(x => x.id === id); return c ? (c.full_name || c.email) : 'Client'; };
     const joined = new Set((cl || []).map(c => c.email));
+    const pending = (inv || []).filter(i => !joined.has(i.email));
+    const todo = [];
+    (unrepC || []).forEach(c => todo.push({ icon: 'Reply', text: `<b>${esc(name(c.client_id))}</b> sent a check-in`, sub: fmtDate(c.created_at) + ' \u00b7 reply', go: () => Coach.client(c.client_id) }));
+    (unrepS || []).forEach(s => todo.push({ icon: 'Reply', text: `<b>${esc(name(s.client_id))}</b> finished ${esc(s.workout_title)}`, sub: fmtDate(s.completed_at) + ' \u00b7 reply', go: () => Coach.feed() }));
+    (cl || []).forEach(c => {
+      const old = Date.now() - new Date(c.created_at).getTime() > 7 * 864e5;
+      if (old && !(ci || []).some(x => x.client_id === c.id)) todo.push({ icon: 'Nudge', text: `<b>${esc(c.full_name || c.email)}</b> hasn't checked in this week`, sub: 'Give them a nudge on WhatsApp', go: () => Coach.client(c.id) });
+      if (!(progs || []).some(p => p.client_id === c.id)) todo.push({ icon: 'Plan', text: `<b>${esc(c.full_name || c.email)}</b> needs a programme`, sub: 'Give them one in two taps', go: () => Coach.client(c.id) });
+    });
+    pending.forEach(i => todo.push({ icon: 'Invite', text: `<b>${esc(i.full_name || i.email)}</b> hasn't set up their login yet`, sub: 'Send them the link: ' + location.host, go: null }));
+    $('#todo').innerHTML = todo.length ? todo.map((t, i) => `<div class="card todo ${t.go ? 'tap' : ''}" data-t="${i}"><span class="pill copper ti">${t.icon}</span><div class="grow">${t.text}<br><span class="muted" style="font-size:.8rem">${esc(t.sub)}</span></div>${t.go ? '<span class="muted">\u203a</span>' : ''}</div>`).join('')
+      : `<div class="card"><h3>All clear, mate</h3><p class="muted" style="margin:0">Nobody's waiting on you. Good time to film a demo or two.</p></div>`;
+    $('#todo').querySelectorAll('[data-t]').forEach(el => { const t = todo[+el.dataset.t]; if (t.go) el.onclick = t.go; });
     $('#cl').innerHTML = cl && cl.length ? cl.map(c => {
       const done = (ss || []).filter(s => s.client_id === c.id && s.completed_at).length;
       const checked = (ci || []).some(x => x.client_id === c.id);
+      const p = (progs || []).find(x => x.client_id === c.id);
       return `<div class="card tap" data-id="${c.id}"><div class="row between"><h3>${esc(c.full_name || c.email)}</h3><span class="muted">\u203a</span></div>
-        <div class="row" style="gap:6px;flex-wrap:wrap"><span class="pill">${done} workout${done === 1 ? '' : 's'} this week</span><span class="pill ${checked ? '' : 'copper'}">${checked ? 'Checked in' : 'Check-in due'}</span></div></div>`;
-    }).join('') : '<div class="card"><p class="muted" style="margin:0">No clients signed up yet.</p></div>';
+        ${p ? `<p class="muted" style="margin:0 0 6px;font-size:.85rem">${esc(p.title)}</p>` : ''}
+        <div class="row" style="gap:6px;flex-wrap:wrap"><span class="pill">${done} workout${done === 1 ? '' : 's'} this week</span><span class="pill ${checked ? '' : 'copper'}">${checked ? 'Checked in' : 'No check-in yet'}</span></div></div>`;
+    }).join('') : '<div class="card"><p class="muted" style="margin:0">No clients signed up yet. Invite your first one below.</p></div>';
     $('#cl').querySelectorAll('[data-id]').forEach(c => c.onclick = () => Coach.client(c.dataset.id));
-    const pending = (inv || []).filter(i => !joined.has(i.email));
     if (pending.length) $('#pend').innerHTML = '<p class="sub">Invited, not signed up yet</p>' + pending.map(i => `<div class="card row between"><span>${esc(i.full_name)}<br><span class="muted">${esc(i.email)}</span></span><button class="small ghost" data-e="${esc(i.email)}">Remove</button></div>`).join('');
     app.querySelectorAll('[data-e]').forEach(b => b.onclick = async () => { await sb.from('invites').delete().eq('email', b.dataset.e); Coach.home(); });
   },
   async client(id) {
     coachNav('users');
-    const [{ data: c }, { data: ws }, { data: ci }] = await Promise.all([
+    const [{ data: c }, { data: ws }, { data: ci }, { data: prog }, { data: tpls }] = await Promise.all([
       sb.from('profiles').select('*').eq('id', id).single(),
       sb.from('workouts').select('*, workout_items(count)').eq('client_id', id).eq('archived', false).order('position'),
-      sb.from('checkins').select('*').eq('client_id', id).order('created_at', { ascending: false }).limit(8)
+      sb.from('checkins').select('*').eq('client_id', id).order('created_at', { ascending: false }).limit(8),
+      sb.from('programs').select('*').eq('client_id', id).eq('archived', false).order('created_at', { ascending: false }).limit(1),
+      sb.from('programs').select('id,title').is('client_id', null).eq('archived', false).order('title')
     ]);
-    app.innerHTML = `<header class="top"><button class="link" onclick="Coach.home()">\u2190 Clients</button></header><main>
+    const first = esc((c.full_name || '').split(' ')[0] || 'them');
+    const p = prog && prog[0];
+    app.innerHTML = `<header class="top"><button class="link" onclick="Coach.home()">\u2190 Today</button></header><main>
       <p class="sub">Client</p><h1>${esc(c.full_name || c.email)}</h1><p class="muted" style="margin-top:-6px">${esc(c.email)}</p>
       <h2 style="margin-top:20px">Programme</h2>
+      ${p ? `<p style="margin:0 0 8px"><b>${esc(p.title)}</b></p>` : ''}
       <div id="ws">${(ws || []).map(w => `<div class="card tap" data-w="${w.id}"><div class="row between"><h3>${esc(w.title)}</h3><span class="pill">${w.workout_items?.[0]?.count || 0} exercises</span></div></div>`).join('') || '<p class="muted">No workouts yet.</p>'}</div>
-      <form id="nw" class="card row"><input name="t" placeholder="New workout, e.g. Day A \u2013 Upper" required class="grow"><button class="small" type="submit">Add</button></form>
+      <div class="card"><h3>${p ? 'Swap to a different programme' : `Give ${first} a programme`}</h3>
+        <p class="muted" style="margin-top:0">They get their own copy, so you can tweak it just for them without changing your template.</p>
+        <select id="tpl">${(tpls || []).map(t => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}</select>
+        <button id="assign" style="margin-top:10px">${p ? 'Swap programme' : 'Give programme'}</button></div>
+      <form id="nw" class="card row"><input name="t" placeholder="Or add a one-off workout" required class="grow"><button class="small" type="submit">Add</button></form>
       <h2 style="margin-top:20px">Check-ins</h2>
-      ${(ci || []).map(x => `<div class="card"><div class="row between"><b>${fmtDate(x.created_at)}</b><span class="muted">${x.weight_kg ? x.weight_kg + ' kg' : ''}</span></div>
-        <p class="muted" style="margin:4px 0">Sleep ${x.sleep ?? '\u2013'} \u00b7 Energy ${x.energy ?? '\u2013'} \u00b7 Stress ${x.stress ?? '\u2013'}</p>${x.note ? `<p style="margin:6px 0">${esc(x.note)}</p>` : ''}
-        <div class="row"><input placeholder="Reply to ${esc((c.full_name || '').split(' ')[0])}\u2026" value="${esc(x.coach_reply || '')}" data-ci="${x.id}" class="grow"><button class="small teal" data-cis="${x.id}">Send</button></div></div>`).join('') || '<p class="muted">No check-ins yet.</p>'}
+      ${(ci || []).map(x => `<div class="card"><div class="row between"><b>${fmtDate(x.created_at)}</b><span class="muted">${x.weight_kg ? x.weight_kg + ' kg' : ''}</span></div>${ciSummary(x)}
+        <div class="row"><input placeholder="Reply to ${first}\u2026" value="${esc(x.coach_reply || '')}" data-ci="${x.id}" class="grow"><button class="small teal" data-cis="${x.id}">Send</button></div></div>`).join('') || '<p class="muted">No check-ins yet.</p>'}
     </main>`;
-    app.querySelectorAll('[data-w]').forEach(el => el.onclick = () => Coach.workout(el.dataset.w, id));
+    app.querySelectorAll('[data-w]').forEach(el => el.onclick = () => Coach.workout(el.dataset.w, () => Coach.client(id)));
+    $('#assign').onclick = async () => {
+      if (!$('#tpl').value) return toast('Make a programme first in the Programmes tab');
+      if (p && !confirm('Swap programme? Their current workouts are archived, but their logged history stays.')) return;
+      $('#assign').disabled = true;
+      const { error } = await sb.rpc('assign_program', { template_id: $('#tpl').value, client: id });
+      if (error) { $('#assign').disabled = false; return toast(error.message); }
+      toast('Programme given. They\u2019ll see it next time they open the app.'); Coach.client(id);
+    };
     $('#nw').onsubmit = async e => {
       e.preventDefault();
-      const { data, error } = await sb.from('workouts').insert({ client_id: id, title: e.target.t.value.trim(), position: (ws || []).length }).select().single();
-      if (error) return toast(error.message); Coach.workout(data.id, id);
+      const { data, error } = await sb.from('workouts').insert({ client_id: id, title: e.target.t.value.trim(), position: (ws || []).length, program_id: p ? p.id : null }).select().single();
+      if (error) return toast(error.message); Coach.workout(data.id, () => Coach.client(id));
     };
     app.querySelectorAll('[data-cis]').forEach(b => b.onclick = async () => {
       const v = app.querySelector(`[data-ci="${b.dataset.cis}"]`).value;
       const { error } = await sb.from('checkins').update({ coach_reply: v }).eq('id', b.dataset.cis); toast(error ? error.message : 'Reply sent');
     });
   },
-  async workout(wid, cid) {
-    coachNav('users');
+  async programs() {
+    coachNav('prog');
+    app.innerHTML = header() + `<main><p class="sub">Your templates</p><h1>Programmes</h1>
+      <p class="muted" style="margin-top:-4px">Build a programme once, then give it to any client in two taps.</p><div id="pl"><p class="muted">Loading\u2026</p></div>
+      <form id="np" class="card"><h3>New programme</h3><label>Name</label><input name="t" required placeholder="e.g. Sharper Reset \u2013 6 weeks"><label>Short description</label><input name="n" placeholder="e.g. 3 sessions a week, 45 minutes"><button type="submit" style="margin-top:12px">Create programme</button></form></main>`;
+    const [{ data: ps }, { data: used }] = await Promise.all([
+      sb.from('programs').select('id,title,notes,workouts(count)').is('client_id', null).eq('archived', false).order('title'),
+      sb.from('programs').select('source_program_id').not('client_id', 'is', null).eq('archived', false)
+    ]);
+    $('#pl').innerHTML = (ps || []).map(p => { const n = (used || []).filter(u => u.source_program_id === p.id).length; return `<div class="card tap" data-p="${p.id}"><h3>${esc(p.title)}</h3>${p.notes ? `<p class="muted" style="margin:4px 0 8px">${esc(p.notes)}</p>` : ''}<div class="row" style="gap:6px"><span class="pill">${p.workouts?.[0]?.count || 0} workouts</span>${n ? `<span class="pill copper">${n} client${n === 1 ? '' : 's'} on it</span>` : ''}</div></div>`; }).join('') || '<p class="muted">No programmes yet.</p>';
+    app.querySelectorAll('[data-p]').forEach(el => el.onclick = () => Coach.program(el.dataset.p));
+    $('#np').onsubmit = async e => {
+      e.preventDefault();
+      const { data, error } = await sb.from('programs').insert({ title: e.target.t.value.trim(), notes: e.target.n.value.trim() || null }).select().single();
+      if (error) return toast(error.message); Coach.program(data.id);
+    };
+  },
+  async program(pid) {
+    coachNav('prog');
+    const [{ data: p }, { data: ws }] = await Promise.all([
+      sb.from('programs').select('*').eq('id', pid).single(),
+      sb.from('workouts').select('*, workout_items(count)').eq('program_id', pid).eq('archived', false).order('position')
+    ]);
+    app.innerHTML = `<header class="top"><button class="link" onclick="Coach.programs()">\u2190 Programmes</button><button class="link" id="arch">Archive</button></header><main>
+      <p class="sub">Programme template</p>
+      <input id="pt" value="${esc(p.title)}" style="font-weight:700;font-size:1.2rem">
+      <label>Description</label><input id="pn" value="${esc(p.notes || '')}">
+      <button class="small ghost" id="psave" style="margin-top:8px">Save name and description</button>
+      <h2 style="margin-top:20px">Workouts</h2>
+      ${(ws || []).map(w => `<div class="card tap" data-w="${w.id}"><div class="row between"><h3>${esc(w.title)}</h3><span class="pill">${w.workout_items?.[0]?.count || 0} exercises</span></div></div>`).join('') || '<p class="muted">No workouts yet.</p>'}
+      <form id="nw" class="card row"><input name="t" placeholder="Add a workout, e.g. Day 1 \u2013 Upper" required class="grow"><button class="small" type="submit">Add</button></form></main>`;
+    $('#psave').onclick = async () => { const { error } = await sb.from('programs').update({ title: $('#pt').value, notes: $('#pn').value || null }).eq('id', pid); toast(error ? error.message : 'Saved'); };
+    $('#arch').onclick = async () => { if (!confirm('Archive this programme? Clients already on it keep their copy.')) return; await sb.from('programs').update({ archived: true }).eq('id', pid); Coach.programs(); };
+    app.querySelectorAll('[data-w]').forEach(el => el.onclick = () => Coach.workout(el.dataset.w, () => Coach.program(pid)));
+    $('#nw').onsubmit = async e => {
+      e.preventDefault();
+      const { data, error } = await sb.from('workouts').insert({ program_id: pid, title: e.target.t.value.trim(), position: (ws || []).length }).select().single();
+      if (error) return toast(error.message); Coach.workout(data.id, () => Coach.program(pid));
+    };
+  },
+  async workout(wid, back) {
+    coachNav('prog');
     const [{ data: w }, { data: lib }] = await Promise.all([
-      sb.from('workouts').select('*, workout_items(*)').eq('id', wid).single(),
+      sb.from('workouts').select('*, workout_items(*, exercises(image_url))').eq('id', wid).single(),
       sb.from('exercises').select('id,name').order('name').limit(2000)
     ]);
     const items = (w.workout_items || []).sort((a, b) => a.position - b.position);
-    const itemForm = (it = {}) => `<div class="item-edit" data-item="${it.id || ''}">
-      <input name="exercise_name" list="exlist" placeholder="Exercise" value="${esc(it.exercise_name || '')}">
+    const itemForm = (it = {}) => `<div class="item-edit" data-item="${it.id || ''}" data-name="${esc(it.exercise_name || '')}">
+      ${it.id ? `<div class="libitem" style="margin-bottom:8px">${it.exercises?.image_url ? `<img src="${esc(it.exercises.image_url)}" alt="" loading="lazy" style="width:44px;height:44px">` : ''}<b class="grow">${esc(it.exercise_name)}</b><span class="pill">${it.sets} \u00d7 ${esc(it.reps)}</span></div>` : ''}
+      <input name="exercise_name" list="exlist" placeholder="Exercise (start typing)" value="${esc(it.exercise_name || '')}">
       <div class="grid3" style="margin-top:8px">
         <div><label>Sets</label><input name="sets" type="number" inputmode="numeric" value="${it.sets ?? 3}"></div>
         <div><label>Reps</label><input name="reps" value="${esc(it.reps ?? '10')}"></div>
@@ -433,21 +532,22 @@ const Coach = {
       <datalist id="exlist">${(lib || []).map(e => `<option value="${esc(e.name)}">`).join('')}</datalist>
       <div class="card" style="margin-top:16px">${items.map(itemForm).join('') || '<p class="muted" style="margin:0">No exercises yet. Add the first one below.</p>'}</div>
       <div class="card"><h3>Add exercise</h3>${itemForm()}</div></main>`;
-    $('#bk').onclick = () => Coach.client(cid);
-    $('#arch').onclick = async () => { if (!confirm('Archive this workout? The client won\u2019t see it any more, but their history stays.')) return; await sb.from('workouts').update({ archived: true }).eq('id', wid); Coach.client(cid); };
+    $('#bk').onclick = back;
+    $('#arch').onclick = async () => { if (!confirm('Archive this workout? Logged history stays.')) return; await sb.from('workouts').update({ archived: true }).eq('id', wid); back(); };
     $('#wsave').onclick = async () => { const { error } = await sb.from('workouts').update({ title: $('#wt').value, notes: $('#wn').value || null }).eq('id', wid); toast(error ? error.message : 'Saved'); };
     app.querySelectorAll('.item-edit').forEach(box => {
       box.querySelector('[data-save]').onclick = async () => {
         const v = n => box.querySelector(`[name=${n}]`).value;
         const name = v('exercise_name').trim(); if (!name) return toast('Add an exercise name');
         const ex = (lib || []).find(e => e.name.toLowerCase() === name.toLowerCase());
-        const row = { workout_id: wid, exercise_name: name, exercise_id: ex?.id || null, sets: +v('sets') || 1, reps: v('reps') || '10', rest_sec: +v('rest_sec') || 0, tempo: v('tempo') || null, superset: v('superset').toUpperCase() || null, position: +v('position') || 0, notes: v('notes') || null };
+        const row = { workout_id: wid, exercise_name: name, sets: +v('sets') || 1, reps: v('reps') || '10', rest_sec: +v('rest_sec') || 0, tempo: v('tempo') || null, superset: v('superset').toUpperCase() || null, position: +v('position') || 0, notes: v('notes') || null };
+        if (ex) row.exercise_id = ex.id; else if (name !== box.dataset.name) row.exercise_id = null;
         const q = box.dataset.item ? sb.from('workout_items').update(row).eq('id', box.dataset.item) : sb.from('workout_items').insert(row);
         const { error } = await q; if (error) return toast(error.message);
-        toast('Saved'); Coach.workout(wid, cid);
+        toast('Saved'); Coach.workout(wid, back);
       };
       const del = box.querySelector('[data-del]');
-      if (del) del.onclick = async () => { await sb.from('workout_items').delete().eq('id', box.dataset.item); Coach.workout(wid, cid); };
+      if (del) del.onclick = async () => { await sb.from('workout_items').delete().eq('id', box.dataset.item); Coach.workout(wid, back); };
     });
   },
   async feed() {
