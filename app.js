@@ -251,9 +251,14 @@ const Workout = {
       row.querySelectorAll('input').forEach(inp => inp.onchange = () => { const L = this.logs[k] || {}; L[inp.name] = inp.value; this.logs[k] = L; this.saveState(); });
       row.querySelector('.tick').onclick = () => this.tick(row);
     });
+    app.querySelectorAll('.exhead.tap').forEach(h => h.onclick = () => {
+      if (h.dataset.vid) return window.open(h.dataset.vid, '_blank', 'noopener');
+      const d = h.parentElement.querySelector('details.howto'); if (d) { d.open = !d.open; if (d.open) d.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    });
   },
   exHtml(it, idx) {
     const vid = it.exercises?.video_url;
+    const ex = it.exercises || {};
     const rows = [];
     for (let s = 1; s <= (it.sets || 1); s++) {
       const k = it.id + ':' + s, L = this.logs[k] || {}, P = this.prev[k];
@@ -265,8 +270,8 @@ const Workout = {
         <button class="tick" aria-label="Set done" ${this.session ? '' : 'disabled'}>\u2713</button></div>
         ${P ? `<div class="prev" style="display:grid;grid-template-columns:34px 1fr 1fr 56px;gap:8px"><span></span><span style="grid-column:2/4">Last time: ${P.weight ?? '\u2013'} kg \u00d7 ${P.reps ?? '\u2013'}</span></div>` : ''}`);
     }
-    const ex = it.exercises || {};
-    return `<div class="ex"><div class="row between"><h3>${it.superset ? `<span class="pill copper">${esc(it.superset)}</span> ` : ''}${esc(it.exercise_name)}</h3>${vid ? `<a href="${esc(vid)}" target="_blank" rel="noopener" class="pill">\u25b6 Demo</a>` : ''}</div>
+    const how = ex.image_url || ex.instructions;
+    return `<div class="ex"><div class="row between exhead${vid || how ? ' tap' : ''}" data-vid="${esc(vid || '')}"><h3>${it.superset ? `<span class="pill copper">${esc(it.superset)}</span> ` : ''}${esc(it.exercise_name)}</h3>${vid ? '<span class="pill">\u25b6 Demo</span>' : how ? '<span class="pill">How to</span>' : ''}</div>
       <div class="exmeta">${it.sets} \u00d7 ${esc(it.reps)}${it.tempo ? ' \u00b7 tempo ' + esc(it.tempo) : ''}${it.rest_sec ? ' \u00b7 rest ' + fmtTime(it.rest_sec) : ''}</div>
       ${it.notes || ex.cues ? `<p class="muted" style="margin:-4px 0 10px">${esc(it.notes || ex.cues)}</p>` : ''}
       ${ex.image_url || ex.instructions ? `<details class="howto"><summary>How to do it</summary>${ex.image_url ? `<img class="exphoto" src="${esc(ex.image_url)}" data-a="${esc(ex.image_url)}" data-b="${esc(ex.image_url_2 || ex.image_url)}" alt="${esc(it.exercise_name)}" loading="lazy" onclick="this.src=this.src===this.dataset.a?this.dataset.b:this.dataset.a"><p class="muted" style="font-size:.75rem;margin:4px 0 8px">Tap the photo to see start and finish</p>` : ''}${ex.instructions ? `<ol class="steps">${ex.instructions.split('\n').map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}</details>` : ''}
