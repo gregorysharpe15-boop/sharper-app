@@ -92,6 +92,15 @@ ol.steps{margin:6px 0 0;padding-left:20px;font-size:.88rem;color:var(--muted)}
 ol.steps li{margin-bottom:6px}
 .libitem{display:flex;gap:12px;align-items:center}
 .libitem img{width:64px;height:64px;object-fit:cover;border-radius:8px;background:#fff;flex:none}
+.dots{display:flex;gap:6px}
+.dots span{width:14px;height:14px;border-radius:50%;background:var(--surface2);border:1px solid var(--line)}
+.dots span.on{background:var(--teal);border-color:var(--teal)}
+.scale5{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.scale5 button{min-height:48px;padding:0;background:var(--surface2);color:var(--text);font-size:1.05rem}
+.scale5 button.on{background:var(--teal);color:var(--navy)}
+.todo{display:flex;gap:12px;align-items:center;padding:14px}
+.todo .ti{flex:none;min-width:58px;text-align:center}
+select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%278%27%3E%3Cpath d=%27M1 1l5 5 5-5%27 fill=%27none%27 stroke=%27%236FA3B3%27 stroke-width=%272%27/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:36px}
 .login{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:24px;max-width:420px;margin:0 auto}
 .login img{width:220px;margin:0 auto 24px;display:block}
 </style>
