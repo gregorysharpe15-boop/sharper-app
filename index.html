@@ -101,6 +101,25 @@ ol.steps li{margin-bottom:6px}
 .todo{display:flex;gap:12px;align-items:center;padding:14px}
 .todo .ti{flex:none;min-width:58px;text-align:center}
 select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%278%27%3E%3Cpath d=%27M1 1l5 5 5-5%27 fill=%27none%27 stroke=%27%236FA3B3%27 stroke-width=%272%27/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:36px}
+.wa,.spot{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:.9rem;text-decoration:none;border-radius:99px;padding:9px 14px;margin:0 8px 12px 0}
+.wa{background:var(--surface2);color:var(--text);border:1px solid var(--line)}
+.spot{background:var(--surface2);color:var(--teal);border:1px solid var(--line)}
+.card.note{border-left:4px solid var(--copper)}
+.party{position:fixed;inset:0;z-index:40;background:rgba(19,34,44,.92);display:flex;align-items:center;justify-content:center;overflow:hidden;padding:24px}
+.party i{position:absolute;top:-20px;width:9px;height:14px;border-radius:2px;animation:fall linear forwards}
+@keyframes fall{to{top:110%;transform:rotate(720deg)}}
+.party-box{position:relative;text-align:center;background:var(--surface);border-radius:16px;padding:28px 22px;max-width:340px;width:100%}
+.party-box h2{margin:8px 0 4px}
+.party-box button{margin-top:16px}
+.bosh{font-size:3.2rem;font-weight:700;color:var(--copper);letter-spacing:.04em;animation:pop .5s ease-out}
+@keyframes pop{0%{transform:scale(.3);opacity:0}70%{transform:scale(1.15)}100%{transform:scale(1);opacity:1}}
+.breathe{position:fixed;inset:0;z-index:40;background:var(--navy);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+.bwrap{position:relative;width:260px;height:260px;display:flex;align-items:center;justify-content:center;margin:10px 0 18px}
+.bcircle{position:absolute;inset:0;border-radius:50%;background:var(--teal);opacity:.85;transform:scale(.45)}
+.bword{position:relative;font-size:1.3rem;font-weight:700;color:var(--navy)}
+.welcome{position:fixed;inset:0;z-index:40;background:rgba(19,34,44,.94);display:flex;align-items:center;justify-content:center;padding:24px}
+.welcome-box{background:var(--surface);border-radius:16px;padding:26px 22px;max-width:380px;width:100%;text-align:center}
+.welcome-box p:not(.sub){text-align:left}
 .login{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:24px;max-width:420px;margin:0 auto}
 .login img{width:220px;margin:0 auto 24px;display:block}
 </style>
@@ -122,5 +141,6 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>
+<script src="extras.js"></script>
 </body>
 </html>
