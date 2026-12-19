@@ -35,12 +35,12 @@
       o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + secs + 0.05);
     } catch {}
   }
-  function breathe(onDone) {
-    const IN = 4, OUT = 6, TOTAL = 120;
+  function breathe(onDone, secs) {
+    const IN = 4, OUT = 6, TOTAL = secs || 120;
     const ov = document.createElement('div'); ov.className = 'breathe';
     ov.innerHTML = `<p class="phase" id="bphase">Get comfortable</p><div class="bwrap"><div class="bcircle" id="bcircle"></div><div class="bword" id="bword">Ready</div></div>
       <p class="muted" style="max-width:300px">In through the nose for 4, out slowly for 6. Let your shoulders drop.</p>
-      <div class="big" id="bleft" style="font-size:2rem;margin:6px 0 18px">2:00</div>
+      <div class="big" id="bleft" style="font-size:2rem;margin:6px 0 18px">${fmtTime(TOTAL)}</div>
       <button class="ghost" id="bskip" style="max-width:320px">Finish</button>`;
     document.body.appendChild(ov); keepAwake(true);
     const circle = ov.querySelector('#bcircle'), word = ov.querySelector('#bword'), left = ov.querySelector('#bleft');
@@ -57,7 +57,7 @@
         lastPhase = phase;
         if (phase === 'in') { circle.style.transition = `transform ${IN}s ease-in-out`; circle.style.transform = 'scale(1)'; word.textContent = 'Breathe in'; tone(392, IN); }
         else { circle.style.transition = `transform ${OUT}s ease-in-out`; circle.style.transform = 'scale(0.45)'; word.textContent = 'Breathe out'; tone(294, OUT); }
-        ov.querySelector('#bphase').textContent = 'Cool-down';
+        ov.querySelector('#bphase').textContent = TOTAL > 120 ? 'Quiet head' : 'Cool-down';
       }
     }, 100);
   }
